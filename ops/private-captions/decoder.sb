@@ -1,0 +1,14 @@
+(version 1)
+; macOS loader and Homebrew codecs retain access to their system libraries.
+; Contributor media is the only readable user file. The PCM file is the only writable path.
+(allow default)
+(deny network*)
+(deny file-read-data
+ (require-all
+  (require-any (subpath "/Users") (subpath "/System/Volumes/Data/Users") (subpath "/private/tmp")
+               (subpath "/private/var/folders") (subpath "/Volumes") (subpath "/private/var/root"))
+  (require-not (literal (param "INPUT")))
+  (require-not (literal (param "OUTPUT")))))
+(deny file-write* (require-not (literal (param "OUTPUT"))))
+(deny process-exec (require-not (literal (param "TOOL"))))
+(deny process-fork)

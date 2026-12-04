@@ -2,11 +2,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path')
 const pw=require(process.env.PLAYWRIGHT_CORE||'playwright-core'),base='http://127.0.0.1',assets=path.join(__dirname,'../../public')
 async function run(name){
- const browser=await pw[name].launch(name==='chromium'?{channel:'chrome'}:{})
+ const browser=await pw[name].launch(name==='chromium'?{channel:'chrome'}:{executablePath:process.env.WEBKIT_BIN})
  const ctx=await browser.newContext({viewport:{width:320,height:690},locale:'es-VE',serviceWorkers:'block'})
  try{
   const page=await ctx.newPage(),errors=[],decisions=[]
-  const first={id:'one',answer:'video:v1',at:Date.now(),canReview:true},own={...first,id:'two',canReview:false}
+  const first={id:'one',captions:{state:'pending'},answer:'video:v1',at:Date.now(),canReview:true},own={...first,id:'two',captions:{state:'no-speech'},canReview:false}
   let pending=[first,own],readStatus=503,behavior='uncertain',release
   let approved=[],historyReads=0,historyStatus=200,holdHistory=false,releaseHistory
   const named={id:'credited',submittedAt:first.at-2000,creditedAt:first.at,workerHandle:'Pending',workerAlias:'ABCDEF01',creditedSats:2100}
@@ -41,6 +41,7 @@ async function run(name){
   await page.getByRole('heading',{name:'2 envíos por revisar'}).waitFor()
   assert.equal(await page.locator('main video').count(),2);assert.equal(await page.locator('main .tr-reward').innerText(),'1.900 sats al aprobar')
   assert(await page.getByText('No puedes revisar tu propio envío.').isVisible())
+  assert(await page.getByText('Los subtítulos aún no están listos.').isVisible());assert(await page.getByText('No se detectaron voces en este video.').isVisible())
   const pendTab=page.getByRole('tab',{name:'Pendientes',exact:true}),histTab=page.getByRole('tab',{name:'Aprobados',exact:true})
   const history=page.locator('#tr-panel-approved'),pendingPanel=page.locator('#tr-panel-pending')
   assert.equal(await pendTab.getAttribute('aria-selected'),'true');assert.equal(historyReads,0);assert(await history.isHidden())

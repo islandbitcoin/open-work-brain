@@ -1,5 +1,6 @@
 import {chunkUpload} from './impression-chunks.js'
 import {uploadTracking} from './impression-tracking.js'
+import {addCaptionStates,captionHeaders,removeDeclinedCaptions,reviewerCaptions,sameOriginCaptions} from './impression-captions.js'
 import {storeVideo,playVideo} from './impression-video.js'
 import {lockedDeposit} from './market-pay.js'
 import {signedKey,campaignReviewer} from './reviewer.js'
@@ -22,14 +23,17 @@ export async function syncImpressions(env){
  if(p)return lockedDeposit(env,'leo-impressions-v1',5*p.unit,{create:true,unitSats:p.unit})
 }
 export async function impressions(req,env,{id,json,fail,body,wait}){
- const db=env.DB,op=new URL(req.url).pathname.split('/')[3]||''
+ const db=env.DB,url=new URL(req.url),op=url.pathname.split('/')[3]||''
  const activeKey=env.CARACAS_REVIEWER_NPUB?await signedKey(env,id):null
  const reviewer=await campaignReviewer(env,id,activeKey)
+ if(op==='captions'||op==='captions.vtt')return reviewerCaptions(req,env,reviewer,op==='captions.vtt')
+ const includeCaptions=reviewer&&(op==='review'||op==='approved')&&url.searchParams.get('captions')==='1'&&sameOriginCaptions(req)
  if(op==='review'&&['GET','POST'].includes(req.method)&&!reviewer)fail(activeKey?403:401,'Sign in as the testimonial reviewer.')
  if(op==='approved'){
   if(req.method!=='GET')fail(405,'Use GET.')
   if(!reviewer)fail(activeKey?403:401,'Sign in as the testimonial reviewer.')
-  return json({approved:await approvedVideos(db)})
+  const rows=await approvedVideos(db)
+  return json({approved:includeCaptions?await addCaptionStates(rows,env.IMPRESSION_VIDEOS):rows},200,captionHeaders)
  }
  if(req.method==='GET'&&op==='video'){
   const ref=new URL(req.url).searchParams.get('id')
@@ -77,13 +81,19 @@ export async function impressions(req,env,{id,json,fail,body,wait}){
    // acknowledge the recorded decision, but must never apply it a second time.
    const saved=await db.prepare(`UPDATE impression_answers SET state=? WHERE id=? AND state='pending' AND worker!=?
     AND (?='declined' OR EXISTS(SELECT 1 FROM impression_price p JOIN impression_deposit d ON d.amount=5*p.unit WHERE d.state='funded' AND p.id=1))
-    RETURNING id`).bind(x.state,x.id,id,x.state).first()
+    RETURNING id,answer`).bind(x.state,x.id,id,x.state).first()
+   let answer=saved?.answer
    if(!saved){
-    const current=await db.prepare('SELECT worker,state FROM impression_answers WHERE id=?').bind(x.id).first()
+    const current=await db.prepare('SELECT worker,state,answer FROM impression_answers WHERE id=?').bind(x.id).first()
     if(!current)fail(404,'Submission unavailable.')
     if(current.worker===id)fail(403,'You cannot review your own submission.')
     if(current.state==='pending')fail(503,'The reward could not be credited. The submission is still pending.')
     if(current.state!==x.state)fail(409,'This submission already has a different decision.')
+    answer=current.answer
+   }
+   if(x.state==='declined'&&answer==='video:v1'){
+    const cleanup=removeDeclinedCaptions(env.IMPRESSION_VIDEOS,x.id)
+    if(wait)wait(cleanup);else await cleanup
    }
   }else fail(404,'Not found.')
  }else if(req.method!=='GET'||!['','fund','review'].includes(op))fail(404,'Not found.')
@@ -92,5 +102,5 @@ export async function impressions(req,env,{id,json,fail,body,wait}){
  const count=await db.prepare("SELECT count(*) n FROM impression_answers WHERE state!='declined'").first('n')
  const queue=reviewer?(await db.prepare(`SELECT id,answer,at,worker!=? AS canReview FROM impression_answers
   WHERE state='pending' AND (?=0 OR answer='video:v1') ORDER BY at,id`).bind(id,Number(op==='review')).all()).results.map(r=>({...r,canReview:!!r.canReview})):[]
- return json({funded,remaining:funded?5-count:0,reward:d?d.amount/5:null,mine:id?await db.prepare('SELECT state FROM impression_answers WHERE worker=?').bind(id).first('state'):null,reviewer,queue})
+ return json({funded,remaining:funded?5-count:0,reward:d?d.amount/5:null,mine:id?await db.prepare('SELECT state FROM impression_answers WHERE worker=?').bind(id).first('state'):null,reviewer,queue:includeCaptions?await addCaptionStates(queue,env.IMPRESSION_VIDEOS):queue},200,reviewer?captionHeaders:{})
 }

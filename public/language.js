@@ -18,6 +18,11 @@ Loading testimonials…|Cargando testimonios…
 You’re all caught up. New videos will appear here.|No quedan vídeos por revisar. Los próximos aparecerán aquí.
 Video testimonial|Testimonio en vídeo
 Play testimonial|Reproducir testimonio
+Automatic captions|Subtítulos automáticos
+Automatic captions in the spoken language.|Subtítulos automáticos en el idioma del video.
+Captions are not ready yet.|Los subtítulos aún no están listos.
+No speech was detected in this video.|No se detectaron voces en este video.
+Captions are unavailable.|Los subtítulos no están disponibles.
 Can’t play this video here?|¿No se reproduce el vídeo aquí?
 Open original video|Abrir el vídeo original
 Download video|Descargar vídeo
@@ -1038,6 +1043,7 @@ export function setupLanguage(){
    return
   }
   if(node.hasAttribute('lang')&&node!==b&&node.lang!==lang)node.lang=lang
+  if(node.tagName==='TRACK'&&node.label){const next=translate(node.label,lang);if(next!==node.label)node.label=next}
   for(const key of attrs){if(node.hasAttribute(key)){const v=node.getAttribute(key),next=translate(v,lang);if(v!==next)node.setAttribute(key,next)}}
   for(const child of node.childNodes)visit(child)
  }

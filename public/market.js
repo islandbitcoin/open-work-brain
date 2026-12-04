@@ -680,7 +680,7 @@ async function testimonialReviews(g){
   gate.replaceChildren(el('h2','Reviewer access'),el('p','Use the Nostr account assigned to this campaign.'),actions);gate.hidden=false
  }
  function toolbar(heading){const top=el('div',null,'tr-toolbar');top.append(el('h2',heading),button('Refresh',()=>load(),true));return top}
- function videoRow(id,at,when){
+ function videoRow(id,at,when,captions){
   const row=el('li',null,'tr-item'),label=el('div',null,'tr-label')
   label.append(el('h3','Video testimonial'))
   const date=new Date(at)
@@ -694,7 +694,16 @@ async function testimonialReviews(g){
   fallback.append(el('span','Can’t play this video here?'),document.createTextNode(' '),original);fallback.hidden=true
   // Saves the file under its own name and extension (src/impression-video.js), such as testimonial-2026-12-03-ab12cd34.mp4.
   const save=a('Download video',url+'&download=1','small-link');save.download=''
-  v.addEventListener('error',()=>{fallback.hidden=false});row.append(label,v,save,fallback)
+  const captionStatus=el('p',null,'tr-caption-status hint')
+  const captionId='tr-caption-'+id;captionStatus.id=captionId;captionStatus.setAttribute('role','status');v.setAttribute('aria-describedby',captionId)
+  if(captions?.state==='ready'&&/^[a-z]{2,3}$/.test(captions.language)){
+   const track=el('track');track.kind='captions';track.srclang=captions.language;track.label='Automatic captions';track.default=true
+   track.src='/api/impressions/captions.vtt?id='+encodeURIComponent(id)
+   captionStatus.textContent='Automatic captions in the spoken language.'
+   track.addEventListener('error',()=>{captionStatus.textContent='Captions are unavailable.'})
+   v.append(track);track.track.mode='showing'
+  }else captionStatus.textContent=captions?.state==='pending'?'Captions are not ready yet.':captions?.state==='no-speech'?'No speech was detected in this video.':'Captions are unavailable.'
+  v.addEventListener('error',()=>{fallback.hidden=false});row.append(label,v,captionStatus,save,fallback)
   return row
  }
  function queue(data){
@@ -704,7 +713,7 @@ async function testimonialReviews(g){
   if(!data.queue.length){body.append(el('p','You’re all caught up. New videos will appear here.','tr-empty'));return}
   const list=el('ol',null,'tr-list')
   for(const item of data.queue){
-   const row=videoRow(item.id,item.at)
+   const row=videoRow(item.id,item.at,null,item.captions)
    if(!item.canReview){row.append(el('p','You can’t review your own submission.','hint'));list.append(row);continue}
    const choices=el('div',null,'tr-actions'),confirmation=el('div',null,'tr-confirm')
    const approve=button('Approve and credit',()=>decide(item.id,'accepted'))
@@ -725,7 +734,7 @@ async function testimonialReviews(g){
   if(!n){body.append(el('p','No approved videos yet. Videos you approve will appear here with their reward details.','tr-empty'));return}
   const list=el('ol',null,'tr-list')
   for(const item of data.approved){
-   const row=videoRow(item.id,item.creditedAt,'Reward credited')
+   const row=videoRow(item.id,item.creditedAt,'Reward credited',item.captions)
    if(Number.isSafeInteger(item.creditedSats)&&item.creditedSats>0&&(item.workerHandle||item.workerAlias)){
     const credit=el('dl',null,'tr-credit'),handle=item.workerHandle||'#'+item.workerAlias
     credit.append(el('dt','Credited worker'),original('dd',handle,'tr-credit-worker'),el('dt','Credited amount'),el('dd',sats(item.creditedSats),'tr-credit-amount'))
@@ -740,7 +749,7 @@ async function testimonialReviews(g){
   const seq=++request,body=panels[view],history=view==='approved',latest=()=>current()&&seq===request
   message.textContent=note;body.replaceChildren(el('p',history?'Loading approved videos…':'Loading testimonials…','hint'));body.setAttribute('aria-busy','true')
   try{
-   const result=await api(history?'impressions/approved':'impressions/review');if(!latest())return
+   const result=await api(history?'impressions/approved?captions=1':'impressions/review?captions=1');if(!latest())return
    if(history)approved(result);else queue(result)
    tabs.hidden=false
   }catch(e){
@@ -755,7 +764,7 @@ async function testimonialReviews(g){
   if(!current()||saving||view!=='pending')return;saving=true;lock(true);message.textContent='Saving decision…'
   let unknown=false
   try{
-   const data=await api('impressions/review',{id,state});if(!current())return
+   const data=await api('impressions/review?captions=1',{id,state});if(!current())return
    if(!Array.isArray(data?.queue)||data.queue.some(x=>x.id===id))throw Error('Unconfirmed')
    queue(data);message.textContent=state==='accepted'?'Approved. The reward is in the worker’s Earnings.':'Submission declined.'
   }catch(e){

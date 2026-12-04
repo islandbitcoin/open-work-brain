@@ -260,6 +260,7 @@ for(const engine of (process.env.MAP_ENGINES||'webkit,chromium').split(',')){
  try{
   const browser=await pw[engine].launch({headless:true,executablePath:process.env[engine.toUpperCase()+'_BIN']})
   try{
+   if(process.argv.includes('--testimonials')){await testTestimonialReview({browser,engine,device:pw.devices[profiles[engine].device],locale:profiles[engine].locale,origin:server.origin,d,sign:event=>sign(event,keys.leo)});continue}
    for(const viaHeader of [false,true]){
     const device=viaHeader&&engine==='chromium'?'Desktop Chrome':profiles[engine].device
     await testLeagueGuideReturn({browser,device:pw.devices[device],origin:server.origin,sign:event=>sign(event,keys.ordinary),primal:engine==='webkit',viaHeader})

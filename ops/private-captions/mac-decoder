@@ -1,0 +1,25 @@
+#!/bin/bash
+# Installed under two names in a private directory on the caption host.
+set -eu
+case "${0##*/}" in
+  caption-ffprobe) name=ffprobe ;;
+  caption-ffmpeg) name=ffmpeg ;;
+  *) exit 64 ;;
+esac
+tool=$(/bin/realpath "/opt/homebrew/bin/$name")
+dir=$(cd "$(dirname "$0")" && pwd -P)
+input=''; before=''
+for arg in "$@"; do
+  if [ "$before" = '-i' ]; then input="$arg"; fi
+  before="$arg"
+done
+[ -f "$input" ] || exit 64
+input=$(/bin/realpath "$input")
+[ "${input##*/}" = 'original' ] || exit 64
+output=/dev/null
+if [ "$name" = ffmpeg ]; then
+  [ "$before" = "${input%/*}/audio.wav" ] || exit 64
+  output="$before"
+fi
+exec /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/sandbox-exec \
+  -D "INPUT=$input" -D "OUTPUT=$output" -D "TOOL=$tool" -f "$dir/decoder.sb" "$tool" "$@"
