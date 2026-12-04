@@ -7,8 +7,7 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
  const fixture={state:'published',title:es,city:'venezuela',count:250,approved:0,fundedCount:50,unitSats:1900,areas:[],participantCount:180};
  let campaign;
  const server=live?null:http.createServer((req,res)=>{
-  const url=new URL(req.url,'http://localhost'),f=path.resolve(pub,'.'+(url.pathname==='/'?'/market.html':url.pathname))
-  if(url.pathname==='/join/venezuela'){res.writeHead(302,{location:'/#caracas-posters'});return res.end()}
+  const url=new URL(req.url,'http://localhost'),f=path.resolve(pub,'.'+(['/','/join/venezuela'].includes(url.pathname)||/^\/task\/[0-9a-f-]{36}$/.test(url.pathname)?'/market.html':url.pathname))
   if(url.pathname.startsWith('/api/')){res.setHeader('content-type','application/json');return res.end(JSON.stringify(url.pathname==='/api/caracas'?campaign:{tasks:[],paidOpen:true}))}
   if(!f.startsWith(pub+'/')||!fs.existsSync(f)){res.statusCode=404;return res.end()}
   res.setHeader('content-type',({'.js':'application/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.jpg':'image/jpeg'})[path.extname(f)]||'application/octet-stream');fs.createReadStream(f).pipe(res)
@@ -22,6 +21,9 @@ const es='Coloca un afiche por la libertad de los presos políticos',en='Put up 
    const p=await browser.newPage({locale:'es-VE',isMobile:true,viewport:{width:375,height:700}}),writes=[],errors=[]
    p.on('pageerror',e=>errors.push(e.message));await p.route('**/api/**',r=>{if(r.request().method()!=='GET'){writes.push(r.request().method());return r.abort()}return r.continue()})
    await p.goto(base+'/join/venezuela');await p.getByRole('heading',{name:es,exact:true}).waitFor()
+   assert.equal(new URL(p.url()).pathname+new URL(p.url()).hash,'/#caracas-posters')
+   // A shared job link (/task/<id>) opens that job on the board.
+   if(!live){const job='5f1c2d3e-0000-4000-8000-0000000000aa';await p.goto(base+'/task/'+job);await p.waitForFunction(j=>location.hash==='#task/'+j,job);assert.equal(new URL(p.url()).pathname,'/');await p.goto(base+'/join/venezuela');await p.getByRole('heading',{name:es,exact:true}).waitFor()}
    assert.equal(await p.locator('a[href="#caracas-demo"]').count(),0);assert.equal(await p.getByRole('link',{name:'Descargar ejemplo (opcional)'}).getAttribute('href'),'/afiche-libertad.jpg');
    await p.getByText(/^Afiches financiados: \d+\. Aprobados: \d+\.$/).waitFor()
    if(!live)await p.getByText('Quedan 50 afiches financiados',{exact:true}).waitFor()

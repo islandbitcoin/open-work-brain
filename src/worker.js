@@ -1,3 +1,4 @@
+import {jobPreview} from './job-preview.js'
 import {planner} from './planner-api.js'
 import {testerFunding,privateVenue} from './private-venue.js'
 import {pruneImpressionUploads} from './impression-chunks.js'
@@ -103,6 +104,12 @@ export default {async scheduled(event,env,ctx){
  if(p.startsWith('/api/private-venue/'))return await privateVenue(req,env,{id:await user(req,db),json,fail,body,hash})
  if(p==='/api/impressions/events')return await impressionEvent(req,db,{body,fail})
  if(p==='/api/impressions'||p.startsWith('/api/impressions/'))return await impressions(req,env,{id:await user(req,db),json,fail,body,wait:ctx?.waitUntil?.bind(ctx)})
+ // The picture in a job's link preview (front/entry.js links it from /task/<id>), for the jobs the board lists: published and not removed.
+ {const preview=p.match(/^\/api\/market\/([0-9a-f-]{36})\/preview$/);if(preview&&req.method==='GET'){
+  const t=await db.prepare("SELECT title,reward,poster FROM market_tasks t LEFT JOIN market_removals rm ON rm.task=t.id WHERE t.id=? AND t.state='published' AND rm.task IS NULL").bind(preview[1]).first()
+  if(!t)return json({error:'Task not found.'},404)
+  return new Response(await jobPreview({title:t.title,reward:t.reward,poster:t.poster?JSON.parse(t.poster):null}),{headers:{'content-type':'image/png','cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}})
+ }}
  if(p==='/api/market'||p.startsWith('/api/market/')){const id=await user(req,db);return await market(req,env,{id,requester:()=>plannerRequester(env,id),body,json,fail,hash})}
  if(p.startsWith('/api/place-review/')){if(env.PLACE_CHECK==='location')return json({error:'Photo review is disabled for this task.'},410);return await placeReview(req,env,{json,fail,body})}
  if(p==='/api/wallet/fund'||p==='/api/wallet/sync')return await funding(req,env,{json,fail});

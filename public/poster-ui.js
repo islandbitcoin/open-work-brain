@@ -34,7 +34,7 @@ export function posterEditor(form,initial,lockedPreset,onChange){
  enable.onchange=()=>{value=enable.checked?{requester:'',count:1,city:'caracas',areas:[]}:null;draw();notify()};draw();
  return ()=>{if(!value)return null;if(!value.requester.trim())throw Error('Enter a requester display name.');if(!Number.isInteger(value.count)||value.count<1||value.count>50)throw Error('Choose between 1 and 50 placements.');if(!value.city&&!value.areas?.length)throw Error('Choose at least one allowed area on the map.');return {...structuredClone(value),requester:value.requester.trim()}}
 }
-export function shareTask(id){const g=n('div',undefined,'share-task');if(!idOK(id))return g;const url=new URL('/#task/'+id,location.origin).href;
+export function shareTask(id){const g=n('div',undefined,'share-task');if(!idOK(id))return g;const url=new URL('/task/'+id,location.origin).href;
  const status=msg(),manual=n('input');manual.readOnly=true;manual.type='url';manual.value=url;manual.hidden=true;manual.setAttribute('aria-label','Shareable worker link');
  const copy=button('Copy worker link',async()=>{try{await navigator.clipboard.writeText(url);status.textContent='Worker link copied.'}catch{manual.hidden=false;manual.focus();manual.select();status.textContent='Copy this worker link.'}});g.append(copy,manual,status);return g}
 function posterSource(t){const file=t.media?.find(m=>m.type==='file'&&(m.mime==='application/pdf'||m.mime?.startsWith('image/')));if(file){try{const u=new URL(file.url,location.origin);if(u.origin===location.origin&&u.pathname.startsWith('/api/market/'))return {href:u.href,file:true,name:file.name}}catch{}}
