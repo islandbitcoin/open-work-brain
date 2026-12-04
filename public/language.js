@@ -924,6 +924,7 @@ No photos are waiting for review.|No hay fotos pendientes de revisión.
 No posters have been approved yet.|Todavía no se ha aprobado ningún afiche.
 Photo is no longer available.|La foto ya no está disponible.
 Open full-size poster photo|Abrir la foto del afiche en tamaño completo
+Show more photos|Ver más fotos
 Reject this placement and remove its proof photo?|¿Rechazar esta colocación y eliminar la foto de comprobación?
 Approve this poster and credit its reward?|¿Aprobar este afiche y acreditar su recompensa?
 Confirm|Confirmar

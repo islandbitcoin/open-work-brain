@@ -111,6 +111,9 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    pagination.append(prev,el('span',activity.page+' of '+lastPage),next);host.append(pagination)
   }
  }
+ // Campaign photos read like a feed: one big, full-resolution photo after another, and the next page loads as the
+ // reviewer scrolls. Tapping a photo opens it full screen (viewPhotos). Only reviewers reach this page, and these are
+ // the private proof photos they review anyway.
  function photoView(host,activity,summary){
   const pending=activity.filter==='pending',counts=summary.counts
   const nav=tile('div','cr-photo-tabs');nav.setAttribute('role','group');nav.setAttribute('aria-label','Campaign photos')
@@ -124,14 +127,22 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
    host.append(tile('p','cr-empty',pending?'No photos are waiting for review.':'No posters have been approved yet.'));return
   }
   const list=tile('ul','cr-photo-list');list.dataset.filter=activity.filter
-  for(const row of activity.rows){
+  const shown=[],seen=new Set(),links=new Map(),statuses=statusNames(summary);let total=activity.total
+  const label=row=>row.approvalSource==='automatic'?'Approved by AI':row.approvalSource==='reviewer'?'Approved by reviewer':statuses[row.status]
+  function photoItem(row){
    const item=el('li'),src='/api/caracas/proof/'+encodeURIComponent(row.id)
    const manual=pending&&row.status==='review'&&row.hasPhoto&&row.canApprove===true
    let photoReady=false,approveButton
    const unavailable=()=>tile('p','cr-photo-missing','Photo is no longer available.')
+   const caption=tile('div','cr-photo-caption')
+   const state=tile('strong','cr-badge',label(row));state.dataset.state=row.status
+   const date=new Date(row.uploaded),time=el('time',date.toISOString().slice(0,10));time.dateTime=date.toISOString();time.dataset.localMinute=''
+   caption.append(state,time);item.append(caption)
    if(row.hasPhoto){
     const image=el('img'),open=el('a');let reloads=0;open.href=src;open.target='_blank';open.rel='noopener noreferrer';open.className='cr-photo-link'
-    open.setAttribute('aria-label','Open full-size poster photo')
+    open.setAttribute('aria-label','Open full-size poster photo');links.set(row.id,open)
+    // A plain tap opens the photo full screen here. A modified click still opens it in a new tab.
+    open.onclick=e=>{if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();viewPhotos(shown.filter(r=>r.hasPhoto),row,label,()=>total,r=>links.get(r.id))}
     image.alt='Placement photo';image.loading='lazy';image.decoding='async'
     image.onload=()=>{photoReady=true;if(approveButton)approveButton.disabled=false}
     image.onerror=()=>{
@@ -143,10 +154,6 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
     image.src=src
     open.append(image);item.append(open)
    }else item.append(unavailable())
-   const caption=tile('div','cr-photo-caption')
-   const state=tile('strong','cr-badge',row.approvalSource==='automatic'?'Approved by AI':row.approvalSource==='reviewer'?'Approved by reviewer':statusNames(summary)[row.status]);state.dataset.state=row.status
-   const date=new Date(row.uploaded),time=el('time',date.toISOString().slice(0,10));time.dateTime=date.toISOString();time.dataset.localMinute=''
-   caption.append(state,time);item.append(caption)
    if(pending){
     if(manual)item.append(el('p','GPS verified. The AI could not verify the photo.'))
     if(row.reason)item.append(tile('p','cr-reason',row.reason))
@@ -174,9 +181,57 @@ export async function presentation(root,route,{api,session,active,onLeave,key}){
     if(!manual&&row.retryState==='exhausted')actions.append(el('small','No verification attempts remain. You can request a new photo by rejecting this placement.'))
     act('Reject placement','review','reject');item.append(actions)
    }
-   list.append(item)
+   return item
   }
-  host.append(list);paginate(host,activity)
+  // A photo can move to a later page while the reviewer scrolls; show it once.
+  const add=rows=>{for(const row of rows)if(!seen.has(row.id)){seen.add(row.id);shown.push(row);list.append(photoItem(row))}}
+  add(activity.rows);host.append(list)
+  // The next page loads before the reviewer reaches the end. The button stays for keyboards, and if loading fails.
+  let next=activity.page+1
+  if(next<=Math.ceil(total/activity.pageSize)){
+   const more=button('Show more photos',safe(async()=>{
+    const {activity:got}=await api('caracas/dashboard?'+new URLSearchParams({filter:activity.filter,page:next}))
+    if(!active()||!list.isConnected)return
+    add(got.rows);next=got.page+1;total=got.total
+    if(!got.rows.length||next>Math.ceil(got.total/got.pageSize)){watch.disconnect();more.remove();return}
+    // Observe again, so a page too short to fill the screen still leads to the next one.
+    watch.unobserve(more);queueMicrotask(()=>watch.observe(more))
+   }))
+   more.classList.add('secondary','cr-more')
+   const watch=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&!more.disabled)more.click()},{rootMargin:'0px 0px 1200px'})
+   host.append(more);watch.observe(more)
+  }
+ }
+ // One photo, full screen. Tapping it enlarges it around that spot; drag to look around. ← and → move through the
+ // photos loaded so far. ‹ Back, the phone's Back button and Esc return to the feed, at the photo last shown.
+ function viewPhotos(rows,row,label,total,linkFor){
+  if(document.querySelector('dialog.cr-viewer'))return
+  const dialog=tile('dialog','cr-viewer'),bar=tile('div','cr-viewer-bar'),back=tile('button','cr-viewer-back'),arrow=tile('span','cr-viewer-arrow','‹')
+  const heading=tile('div','cr-viewer-title'),state=el('strong'),count=el('span'),stage=tile('div','cr-viewer-stage'),toggle=tile('button','cr-viewer-toggle'),image=el('img'),hint=tile('p','cr-viewer-hint')
+  arrow.setAttribute('aria-hidden','true');back.type=toggle.type='button';back.append(arrow,el('span','Back'));back.onclick=()=>history.back()
+  dialog.setAttribute('aria-label','Placement photo');image.alt='Placement photo';toggle.append(image);stage.append(toggle)
+  heading.append(state,count);bar.append(back,heading);dialog.append(bar,stage,hint);document.body.append(dialog)
+  let at=Math.max(0,rows.indexOf(row)),popped=false
+  const enlarge=(on,x=.5,y=.5)=>{
+   stage.classList.toggle('zoomed',on);toggle.setAttribute('aria-label',on?'Zoom out':'Zoom in');toggle.setAttribute('aria-pressed',String(on))
+   hint.textContent=on?'Tap the photo to zoom out.':'Tap the photo to zoom in.'
+   if(on){stage.scrollLeft=x*toggle.offsetWidth-stage.clientWidth/2;stage.scrollTop=y*toggle.offsetHeight-stage.clientHeight/2}
+  }
+  const show=i=>{at=Math.min(Math.max(0,i),rows.length-1);const r=rows[at];enlarge(false);image.src='/api/caracas/proof/'+encodeURIComponent(r.id);state.textContent=label(r);count.textContent=(at+1)+' of '+Math.max(total(),rows.length)}
+  toggle.onclick=e=>{const r=toggle.getBoundingClientRect(),keys=!e.detail;enlarge(!stage.classList.contains('zoomed'),keys?.5:(e.clientX-r.left)/r.width,keys?.5:(e.clientY-r.top)/r.height)}
+  const onPop=()=>{popped=true;if(dialog.open)dialog.close()}
+  const page=document.documentElement,overflow=page.style.overflow
+  dialog.addEventListener('cancel',e=>{e.preventDefault();history.back()})
+  dialog.addEventListener('keydown',e=>{const step={ArrowRight:1,ArrowLeft:-1}[e.key];if(step){e.preventDefault();show(at+step)}})
+  dialog.addEventListener('close',()=>{
+   removeEventListener('popstate',onPop);page.style.overflow=overflow;dialog.remove()
+   // Closed some other way: drop the viewer's history entry too.
+   if(!popped&&history.state?.crViewer)history.back()
+   const link=linkFor(rows[at]);if(link?.isConnected){if(rows[at]!==row)link.scrollIntoView({block:'center'});link.focus({preventScroll:true})}
+  })
+  // Back closes the viewer instead of leaving the dashboard.
+  history.pushState({...(history.state||{}),crViewer:true},'');addEventListener('popstate',onPop)
+  page.style.overflow='hidden';dialog.showModal();show(at);back.focus({preventScroll:true})
  }
  async function showMap(host,posters){
   const {mountPosterAtlas}=await import('./task-map.js')

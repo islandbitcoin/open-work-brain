@@ -649,18 +649,20 @@ poster-strip { position:relative; display:block; min-width:0; padding-top:8px }
 .cr-photo-tabs button[aria-pressed=true]{color:#fff;background:var(--cr-pine);border-color:var(--cr-pine)}
 .cr-photo-tabs strong{font-size:.86rem;padding:3px 6px;border-radius:8px;background:#dbe4d8;color:#234a38}
 .cr-photo-tabs button[aria-pressed=true] strong{background:var(--cr-lime)}
-.cr-photo-list{display:grid;list-style:none;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:10px;padding:0 clamp(14px,3vw,24px) 16px;margin:0}
-.cr-photo-list[data-filter=pending]{grid-template-columns:repeat(auto-fill,minmax(min(234px,100%),1fr))}
-.cr-photo-list li{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:8px;min-width:0;align-self:start;border:1px solid var(--cr-line);border-radius:14px}
-.cr-photo-link{display:block;position:relative;border-radius:8px;overflow:hidden;background:#e9ece3}
-.cr-photo-link img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain}
+/* Campaign photos, Instagram-style: one big photo per row, at its own shape (photoView in presentation.js). */
+.cr-photo-list{display:grid;list-style:none;grid-template-columns:minmax(0,1fr);gap:18px;max-width:680px;padding:0 clamp(10px,3vw,24px) 16px;margin:0 auto}
+.cr-photo-list li{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:0 0 12px;min-width:0;border:1px solid var(--cr-line);border-radius:16px;overflow:hidden;background:#fff}
+.cr-photo-list li>:not(.cr-photo-link){margin-inline:12px}
+.cr-photo-link{display:block;position:relative;overflow:hidden;background:#e9ece3;cursor:zoom-in}
+.cr-photo-link img{display:block;width:100%;height:auto;aspect-ratio:auto 4/3;max-height:min(82vh,900px);object-fit:contain}
+.cr-more{display:flex;margin:0 auto 18px}
 .cr-photo-missing{padding:16px;background:#edf0e7;color:var(--cr-muted);border-radius:8px}
-.cr-photo-caption{display:flex;align-items:start;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:.12rem}
+.cr-photo-caption{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:12px 0 0}
 .cr-photo-caption time{color:var(--cr-muted);font-size:.76rem}
 .cr-photo-actions{display:grid;gap:7px}.cr-photo-actions .action,.cr-confirm>summary{min-height:44px;padding:9px 12px;border-radius:9px;font-size:.86rem;line-height:1.35;box-sizing:border-box}
 .cr-confirm>summary{display:list-item;cursor:pointer;background:#f0f4e9;color:var(--cr-pine);font-weight:650;line-height:26px}
 .cr-confirm[open]{display:grid;gap:6px}.cr-confirm[open]>p{font-size:.9rem;margin:6px 0}
-@media(max-width:430px){.cr-photo-list[data-filter=approved]{grid-template-columns:repeat(2,minmax(0,1fr))}.cr-photo-tabs button.action{font-size:.84rem}}
+@media(max-width:430px){.cr-photo-tabs button.action{font-size:.84rem}}
 
 .testimonial-reviews{display:grid;gap:14px;max-width:39rem;margin-inline:auto;min-width:0}
 .testimonial-reviews .back{margin:0;justify-self:start}
@@ -725,3 +727,19 @@ poster-strip { position:relative; display:block; min-width:0; padding-top:8px }
 .zoom-hint { margin:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); text-align:center; font-size:.85rem; color:#9fb3a8 }
 .feed-caption { display:flex; justify-content:space-between; gap:12px; margin:0; padding:10px 14px 0; font-size:.92rem; color:#d5e1d9 }
 .feed-index { color:#9fb3a8; font-variant-numeric:tabular-nums }
+/* A campaign photo, full screen (viewPhotos in presentation.js). */
+.cr-viewer{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;background:#000;color:#f4f7f2;display:flex;flex-direction:column;overflow:hidden}
+.cr-viewer:not([open]){display:none}
+.cr-viewer::backdrop{background:#000}
+.cr-viewer-bar{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 12px 6px 6px;border-bottom:1px solid #1f2d27;flex:none}
+.cr-viewer-back{display:flex;align-items:center;gap:4px;min-width:44px;min-height:44px;padding:0 14px 0 8px;border:0;border-radius:22px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+.cr-viewer-back:hover,.cr-viewer-back:focus-visible{background:#1c2a24}.cr-viewer-back:focus-visible{outline:2px solid #e1fa80}
+.cr-viewer-arrow{margin-top:-4px;font-size:2rem;font-weight:400;line-height:1}
+.cr-viewer-title{display:flex;flex-direction:column;line-height:1.25}.cr-viewer-title span{font-size:.8rem;color:#9fb3a8}
+/* margin:auto centres the photo, and drops to 0 once it is enlarged past the stage, so every edge can be scrolled to. */
+.cr-viewer-stage{flex:1;min-height:0;display:flex;overflow:auto;overscroll-behavior:contain}
+.cr-viewer-toggle{flex:none;width:100%;height:100%;margin:auto;padding:0;border:0;background:none;cursor:zoom-in}
+.cr-viewer-toggle img{display:block;width:100%;height:100%;object-fit:contain}
+.cr-viewer-toggle:focus-visible{outline:2px solid #e1fa80;outline-offset:-2px}
+.cr-viewer-stage.zoomed .cr-viewer-toggle{width:250%;height:250%;cursor:zoom-out}
+.cr-viewer-hint{margin:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));text-align:center;font-size:.85rem;color:#9fb3a8}
