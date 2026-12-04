@@ -81,6 +81,24 @@ function external(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.use
 function localHref(s){try{const u=new URL(s,location.origin);return u.origin===location.origin&&u.pathname.startsWith('/api/market/')?u.href:null}catch{return null}}
 function routeTo(name){location.hash=name}
 function openTask(id){return '#task/'+encodeURIComponent(id)}
+// The owner's own delete: confirm first, then the same removal an admin makes.
+function deleteTaskButton(t,done){
+ const draft=t.state==='draft'
+ const b=button('Delete task',()=>{
+  const dialog=el('dialog',undefined,'rv-delete-dialog'),h=el('h2','Delete this task?');h.id='task-delete-heading';dialog.setAttribute('aria-labelledby',h.id)
+  const info=el('p',draft?'Your draft will be deleted. Nothing has been paid for it.':'This removes the task from the board and stops new claims. Anyone who already claimed it can finish. The prepaid sats are not refunded.')
+  const error=notice('',true),controls=el('div',undefined,'rv-actions')
+  const cancel=button('Keep task',()=>dialog.close(),true)
+  const confirm=button('Delete task',async()=>{if(confirm.disabled)return;confirm.disabled=cancel.disabled=true;error.textContent='';try{await session();await api('market/'+encodeURIComponent(t.id)+'/delete',{});dialog.close();done()}catch(e){error.textContent=e.status===409?e.message:'Could not delete the task. Try again.';confirm.disabled=cancel.disabled=false}})
+  confirm.classList.add('rv-delete')
+  dialog.addEventListener('cancel',e=>{if(confirm.disabled)e.preventDefault()})
+  dialog.addEventListener('close',()=>{dialog.remove();if(b.isConnected)b.focus()},{once:true})
+  controls.append(cancel,confirm);dialog.append(h,original('strong',t.title),info,controls,error)
+  document.body.append(dialog);dialog.showModal();cancel.focus()
+ },true)
+ b.classList.add('task-delete');return b
+}
+const deletable=t=>!t.removed&&!['completed','paid','removed'].includes(t.state)
 const stateLabel=s=>({removed:'Removed from board',draft:'Awaiting prepayment',published:'Open',claimed:'In progress',submitted:'Awaiting review',completed:'Completed',paid:'Completed',expired:'Expired'})[s]||'Task';
 async function api(path,data){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),28000);try{const r=await fetch('/api/'+path,{method:data===undefined?'GET':'POST',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),credentials:'same-origin',cache:'no-store',signal:ctrl.signal});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(typeof j.error==='string'?j.error:'Could not complete this request. Try again.'),{status:r.status});return j}finally{clearTimeout(timer)}}
 async function session(){return api('session',{})}
@@ -120,7 +138,7 @@ function postPick(g){
  for(const [kind,d] of Object.entries(drafts))if(Object.hasOwn(KINDS,kind)&&(d.title||'').trim())list.append(choose('Continue your draft','“'+d.title.trim()+'” · '+KINDS[kind].name,'#post/'+kind));
  list.append(el('span','Featured','pick-label'),pick('poster',true),el('span','More templates','pick-label'),pick('video'),pick('place'),pick('product'),el('span','Custom','pick-label'),pick('custom'));
  const warning=notice(),mine=el('div',undefined,'card-list');root.append(list,warning,mine);
- api('market').then(m=>{if(!active(g))return;warning.textContent=m.paidOpen===true?'':'Public checkout is not open yet. You can prepare a draft here.';if(!m.mine?.length)return;mine.append(el('h2','Your posts','subhead'));for(const t of m.mine){const c=card(),summary=el('p',undefined,'hint');summary.append(sats(t.reward)+' · ',el('span',stateLabel(t.state)));c.append(original('h3',t.title),summary,a(t.state==='draft'?'Resume checkout':'View task',t.state==='draft'?'#pay/'+encodeURIComponent(t.id):openTask(t.id),'small-link'));mine.append(c)}}).catch(()=>{if(active(g))warning.textContent='Your posts are unavailable right now. Your draft stays here.'})
+ api('market').then(m=>{if(!active(g))return;warning.textContent=m.paidOpen===true?'':'Public checkout is not open yet. You can prepare a draft here.';if(!m.mine?.length)return;mine.append(el('h2','Your posts','subhead'));for(const t of m.mine){const c=card(),summary=el('p',undefined,'hint');summary.append(sats(t.reward)+' · ',el('span',stateLabel(t.state)));const links=el('div',undefined,'actions');links.append(a(t.state==='draft'?'Resume checkout':'View task',t.state==='draft'?'#pay/'+encodeURIComponent(t.id):openTask(t.id),'small-link'));if(deletable(t))links.append(deleteTaskButton(t,render));c.append(original('h3',t.title),summary,links);mine.append(c)}}).catch(()=>{if(active(g))warning.textContent='Your posts are unavailable right now. Your draft stays here.'})
 }
 function postForm(g,kind){const k=postKind(kind);head(k.icon+' '+k.name,k.video?'Upload a short video that shows what you need, give it a title and set one reward. It goes live after payment.':k.poster?'Upload your poster, choose where it goes and set one reward for all placements. It goes live after payment.':'Describe the work and set one reward. Your task goes live after payment.','#post','All kinds of work');const form=el('form',undefined,'form');
 const title=field(form,'title','Task title','text',{required:true,maxLength:120,placeholder:k.titleHint||'Photograph a community noticeboard'}).n;
@@ -256,6 +274,7 @@ async function taskDetail(id,g,fromBoard){head('Task','',fromBoard?'#home':'#tas
    if(w.state==='draft'){actionArea.append(el('h2','Awaiting prepayment'),el('p','Your task is private until payment is confirmed.','hint'),actionLink('Open checkout','#pay/'+id))}
    else if(w.state==='submitted'&&w.submission){actionArea.append(el('h2',t.poster?'Revisar la entrega':'Review submitted work'),original('p',w.submission.text,'detail'),el('p',t.poster?'Revisa cada foto y el afiche original antes de aceptar. Al aceptar se acredita el pago completo.':'Accepting credits the reward to the worker.','hint'));const row=el('div',undefined,'actions');row.append(act('Accept work','review',()=>({submission:w.submission.id,decision:'accept'})),act('Return task to list','review',()=>({submission:w.submission.id,decision:'reject'}),true));actionArea.append(row)}
    else{actionArea.append(el('h2',w.state==='completed'?'Work accepted':'Your task'),el('p',w.state==='removed'?'This task is no longer available to claim.':w.state==='published'?'Anyone can see this task and its reward.':w.state==='claimed'?'A worker has claimed the task.':w.state==='completed'?'The worker has been credited for this task.':'Check back here for updates.','hint'));if(w.submission?.text)actionArea.append(original('p',w.submission.text,'detail'))}
+   if(deletable({...t,state:w.state}))actionArea.append(deleteTaskButton(t,render))
  }else if(w.state==='removed'){actionArea.append(el('p','This task is no longer available to claim.','hint'))}
  else if(w.state==='published'){actionArea.append(el('h2',t.poster?'Aceptar el encargo':'Work on this task'),el('p',t.poster?'Una persona completa todas las colocaciones para recibir la recompensa total. Revisa primero la zona y el afiche.':'Claim the task before starting so another worker cannot take the same spot.','hint'),act(t.poster?'Aceptar trabajo':'Claim task','claim',()=>({})))}
  else if(w.state==='claimed'&&w.mine&&t.poster){

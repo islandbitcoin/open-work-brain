@@ -33,6 +33,10 @@ Unable to save this decision.|No se pudo guardar esta decisión.
 This submission has already been reviewed.|Este envío ya se revisó.
 Could not confirm your decision. Check the refreshed queue before trying again.|No se pudo confirmar tu decisión. Comprueba la lista actualizada antes de volver a intentarlo.
 Delete task|Eliminar tarea
+Your draft will be deleted. Nothing has been paid for it.|Se eliminará tu borrador. No se ha pagado nada por él.
+This removes the task from the board and stops new claims. Anyone who already claimed it can finish. The prepaid sats are not refunded.|La tarea se retira del tablero y nadie más podrá tomarla. Quien ya la tomó puede terminarla. Los sats prepagados no se reembolsan.
+A completed task cannot be deleted.|No se puede eliminar una tarea completada.
+This task was deleted.|Esta tarea fue eliminada.
 Sign in with the admin Nostr account to delete a task.|Inicia sesión con la cuenta Nostr de administración para eliminar una tarea.
 Delete this task?|¿Eliminar esta tarea?
 Keep task|Conservar tarea

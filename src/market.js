@@ -35,14 +35,14 @@ export async function market(req,env,c,paymentServices={}){
   if(!open)fail(503,'Paid work is not open in this browser yet.')
   return marketVideo(chunk[1],req,env,c,validateDraft,insertDraft)
  }
- const match=url.pathname.match(/^\/api\/market(?:\/([0-9a-f-]{36})(?:\/(checkout|sync|media|claim|submit|review|work|placement|proof)(?:\/([0-9a-f-]{36}))?)?)?$/)
+ const match=url.pathname.match(/^\/api\/market(?:\/([0-9a-f-]{36})(?:\/(checkout|sync|media|claim|submit|review|work|placement|proof|delete)(?:\/([0-9a-f-]{36}))?)?)?$/)
  if(!match)fail(404,'Task not found.')
  const [,key,action,proofId]=match
  if(proofId&&action!=='proof'||action==='proof'&&!proofId)fail(404,'Task not found.')
  if(!key&&method==='GET'){
   await expireMarketClaims(db)
   const plannerId=id&&c.requester?await c.requester():null
-  const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+fromTasks+"WHERE state='published' AND rm.task IS NULL ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare('SELECT '+fields+fromTasks+'WHERE owner IN (?,?) ORDER BY created DESC LIMIT 50').bind(id,plannerId).all():{results:[]},id?db.prepare("SELECT "+fields+fromTasks+"WHERE t.id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
+  const [list,mine,assigned]=await Promise.all([db.prepare("SELECT "+fields+fromTasks+"WHERE state='published' AND rm.task IS NULL ORDER BY published DESC,id LIMIT 100").all(),id?db.prepare("SELECT "+fields+fromTasks+"WHERE owner IN (?,?) AND NOT (t.state='draft' AND rm.task IS NOT NULL) ORDER BY created DESC LIMIT 50").bind(id,plannerId).all():{results:[]},id?db.prepare("SELECT "+fields+fromTasks+"WHERE t.id IN (SELECT task FROM market_attempts WHERE worker=? AND state IN ('claimed','submitted','accepted')) ORDER BY created DESC LIMIT 100").bind(id).all():{results:[]}])
   return json({paidOpen:open,tasks:list.results.map(project),mine:mine.results.map(project),assigned:assigned.results.map(project)})
  }
  if(method==='POST'&&!open)fail(503,'Paid work is not open in this browser yet.')
@@ -95,8 +95,19 @@ export async function market(req,env,c,paymentServices={}){
   return new Response(data,{headers:{...(row.size?{'content-length':String(row.size)}:{}),'content-type':'application/octet-stream','content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(row.filename).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16)),'content-security-policy':"sandbox; default-src 'none'",'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  }
  if(['claim','submit','review','work','placement'].includes(action))return marketWork(req,env,c,key,action)
+ // The owner may delete their own task, except a completed one. Like an admin
+ // delete, it only hides the listing and stops new claims; prepaid funds stay held.
+ if(action==='delete'){
+  if(method!=='POST')fail(405,'Unsupported request.')
+  if(!id||row.owner!==id)fail(404,'Task not found.')
+  if(row.state==='completed')fail(409,'A completed task cannot be deleted.')
+  await db.prepare('INSERT INTO market_removals(task,at,admin,requester) VALUES(?,?,?,1) ON CONFLICT(task) DO NOTHING').bind(key,Date.now(),id).run()
+  return json({removed:true})
+ }
  if(!['checkout','sync'].includes(action)||method!=='POST')fail(405,'Unsupported request.')
  if(row.owner!==id)fail(404,'Task not found.')
+ // A deleted draft gets no new invoice. A payment already in flight still syncs.
+ if(action==='checkout'&&row.removed)fail(409,'This task was deleted.')
  return json(await requesterDeposit(env,key,row.reward,{...paymentServices,create:action==='checkout'}))
 }
 export async function syncMarketplace(env){

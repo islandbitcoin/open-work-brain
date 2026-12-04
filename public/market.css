@@ -689,3 +689,4 @@ poster-strip { display:block; min-width:0; padding-top:8px }
 .tr-credit dd{margin:0;overflow-wrap:anywhere;font-weight:650;text-align:end;font-variant-numeric:tabular-nums}
 .tr-stamp{display:flex;gap:5px;flex-wrap:wrap}
 @media(max-width:420px){.tr-credit{grid-template-columns:minmax(0,1fr);gap:2px}.tr-credit dd{text-align:start}.tr-credit dt:not(:first-child){margin-top:5px}}
+.market-page .task-delete{color:#852d21;border-color:#d2a9a0}
